@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Fiche DVD</title>
+<style>
+/* Fiche DVD : page autonome, tout est dans ce fichier.
+   Aucun accès réseau (bloqué aussi par la balise de sécurité ci-dessus).
+   Seuls le n° d'unité, le service, la qualité, le grade et le nom sont gardés sur cet ordinateur. */
+:root {
+    --bleu: #1e3a8a; --bleu-clair: #3b82f6; --fond: #f1f5f9; --carte: #fff;
+    --texte: #1e293b; --gris: #64748b; --bord: #cbd5e1; --entete: #0f172a;
+    --alerte: #b91c1c; --alerte-fond: #fef2f2; --orange: #c2410c; --orange-fond: #fff7ed; --ok: #15803d;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+    background: var(--fond); color: var(--texte);
+    font-family: 'Segoe UI', Roboto, 'Liberation Sans', Helvetica, Arial, sans-serif;
+    font-size: 15px;
+}
+.cache { display: none !important; }
+
+/* ----- Bandeau ----- */
+.barre {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 10px 18px; background: var(--entete); color: #fff;
+}
+.barre h1 { font-size: 1.2rem; margin: 0; }
+.barre .sous-titre { font-size: .85rem; color: #94a3b8; }
+.barre .espace { flex: 1; }
+.btn {
+    font: inherit; font-weight: 600; padding: 8px 15px; border-radius: 6px;
+    border: 1px solid transparent; cursor: pointer; white-space: nowrap;
+}
+.btn:focus-visible { outline: 3px solid var(--bleu-clair); outline-offset: 2px; }
+.btn-imprimer { background: #16a34a; color: #fff; }
+.btn-imprimer:hover { background: #15803d; }
+.btn-imprimer.attention { background: var(--alerte); }
+.btn-clair { background: transparent; color: #fff; border-color: #475569; }
+.btn-clair:hover { background: #1e293b; }
+.btn-second { background: var(--carte); color: var(--texte); border-color: var(--bord); }
+.btn-second:hover { border-color: var(--bleu-clair); }
+.btn-petit { padding: 5px 10px; font-size: .85rem; }
+.btn-effacer { background: var(--carte); color: var(--alerte); border-color: var(--alerte); }
+.btn-effacer:hover { background: var(--alerte-fond); }
+
+/* ----- Mise en page écran ----- */
+.page {
+    display: grid; grid-template-columns: minmax(330px, 400px) minmax(0, 1fr);
+    gap: 18px; padding: 18px; max-width: 1600px; margin: 0 auto; align-items: start;
+}
+@media (max-width: 1000px) { .page { grid-template-columns: 1fr; } }
+.carte { background: var(--carte); border: 1px solid var(--bord); border-radius: 10px; padding: 14px 16px; }
+.carte + .carte { margin-top: 14px; }
+.carte h2 { font-size: .95rem; margin: 0 0 10px; color: var(--bleu); text-transform: uppercase; letter-spacing: .04em; }
+
+.champ { margin-bottom: 10px; }
+.champ > label, .champ > .libelle { display: block; font-size: .85rem; font-weight: 600; margin-bottom: 3px; }
+.champ input[type="text"], .champ input[type="number"], .champ select, .champ textarea {
+    width: 100%; font: inherit; padding: 7px 9px; border: 1px solid var(--bord);
+    border-radius: 6px; background: #fff; color: var(--texte);
+}
+.champ textarea { resize: vertical; min-height: 38px; line-height: 1.35; }
+.champ input:focus, .champ select:focus, .champ textarea:focus {
+    outline: none; border-color: var(--bleu-clair); box-shadow: 0 0 0 3px rgba(59,130,246,.25);
+}
+.ligne { display: flex; gap: 6px; align-items: center; }
+.ligne .sep { font-weight: 700; color: var(--gris); }
+#f-unite { width: 90px; flex: 0 0 auto; }
+#f-numero { flex: 1; }
+#f-annee { width: 96px; flex: 0 0 auto; }
+#f-qualite { width: 90px; flex: 0 0 auto; }
+#f-grade { flex: 1; }
+.aide { font-size: .78rem; color: var(--gris); margin-top: 3px; }
+.memo { font-size: .8rem; color: var(--gris); margin: 10px 0 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.case { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: .9rem; cursor: pointer; margin: 4px 0 8px; }
+.case input { width: 18px; height: 18px; }
+.depot {
+    border: 2px dashed var(--bord); border-radius: 8px; padding: 12px; text-align: center;
+    color: var(--gris); font-size: .88rem; cursor: pointer;
+}
+.depot:hover, .depot.survol { border-color: var(--bleu-clair); color: var(--texte); }
+.sig-reglage { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .88rem; }
+.sig-reglage input { width: 80px; }
+.sig-miniature { max-width: 120px; max-height: 60px; background: #fff; border: 1px solid var(--bord); border-radius: 4px; padding: 2px; }
+
+.etat { border-radius: 8px; padding: 9px 12px; margin-bottom: 12px; font-size: .9rem; font-weight: 600; border: 1px solid var(--bord); }
+.etat.ok { color: var(--ok); }
+.etat.reduit { background: var(--orange-fond); color: var(--orange); border-color: #d97706; }
+.etat.plein { background: var(--alerte-fond); color: var(--alerte); border-color: var(--alerte); }
+.cadre-feuille { position: relative; overflow: hidden; width: 100%; }
+.feuille-ecran { transform-origin: top left; }
+
+/* ----- Feuille A4 paysage et étiquettes (écran ET impression) ----- */
+.feuille {
+    --fs: 10.5pt;
+    width: 297mm; height: 200mm;
+    background: #fff; color: #000;
+    display: flex; justify-content: center; align-items: center; gap: 12mm;
+    box-shadow: 0 0 15px rgba(0,0,0,.25);
+    font-family: Arial, 'Liberation Sans', Helvetica, sans-serif;
+}
+.etiq {
+    width: 125mm; height: 125mm; flex: 0 0 125mm;
+    border: 1.2pt solid #000; padding: 5mm 8mm;
+    display: flex; flex-direction: column; overflow: hidden; position: relative;
+}
+.etiq.trop-plein { outline: 3px solid #dc2626; outline-offset: 3px; }
+.etiq-titre {
+    text-align: center; font-weight: bold; font-size: 14pt; text-transform: uppercase;
+    border-bottom: 1.5pt solid #000; padding-bottom: 1mm; margin-bottom: 3mm; flex: 0 0 auto;
+}
+.etiq-ligne { display: flex; align-items: flex-start; font-size: calc(var(--fs) - 0.5pt); margin-bottom: 1.5mm; flex: 0 0 auto; }
+.etiq-ligne .lib { white-space: nowrap; margin-right: 4px; padding-top: .1em; }
+.etiq-ligne .val {
+    flex: 1; min-width: 0; border-bottom: 1px dotted #000;
+    font-family: 'Courier New', 'Liberation Mono', monospace; font-size: var(--fs);
+    line-height: 1.2; min-height: 1.2em; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.etiq-ligne.gras .lib, .etiq-ligne.gras .val { font-weight: bold; }
+.etiq-ligne.service { margin-top: 1mm; }
+.etiq-sig {
+    border-top: 1px solid #000; padding-top: 1.5mm; margin-top: auto; font-size: 8.5pt;
+    display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0;
+}
+.etiq-sig-titre { font-style: italic; flex: 0 0 auto; }
+.etiq-sig-cols { display: flex; gap: 3mm; flex: 1 1 auto; min-height: 0; }
+.etiq-sig-col { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; }
+.etiq-sig-col.presence { border-left: 1px dotted #000; padding-left: 3mm; }
+.nom-presence { font-family: 'Courier New', 'Liberation Mono', monospace; border-bottom: 1px dotted #000; min-height: 1.2em; overflow-wrap: anywhere; }
+.nom-presence.vide::before { content: 'Nom, Prénom :'; font-family: Arial, sans-serif; font-style: italic; }
+.etiq-sig-zone { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.etiq-sig-zone img { position: absolute; top: 0; left: 0; max-width: 100%; max-height: 100%; object-fit: contain; object-position: left top; }
+
+/* ----- Impression : uniquement la feuille d'étiquettes, mise en page conservée ----- */
+@page { size: A4 landscape; margin: 0; }
+@media print {
+    html, body { background: #fff !important; width: 297mm; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .ecran-seul { display: none !important; }
+    .page { display: block; padding: 0; margin: 0; max-width: none; }
+    .carte.apercu { border: none; padding: 0; background: none; border-radius: 0; }
+    .cadre-feuille { height: auto !important; overflow: visible; }
+    .feuille-ecran { transform: none !important; }
+    .feuille { box-shadow: none; margin: 0 auto; break-inside: avoid; page-break-inside: avoid; }
+    .etiq.trop-plein { outline: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="barre ecran-seul">
+    <div>
+        <h1>Fiche DVD</h1>
+        <div class="sous-titre">Étiquettes scellé de justice + copie de travail, remplies en même temps</div>
+    </div>
+    <div class="espace"></div>
+    <button type="button" class="btn btn-clair" id="btn-suivant" title="Garde la procédure, passe au numéro de scellé suivant et vide l'objet">Scellé suivant ›</button>
+    <button type="button" class="btn btn-clair" id="btn-vider">Tout vider</button>
+    <button type="button" class="btn btn-imprimer" id="btn-imprimer">🖨 Imprimer (A4 paysage, 100 %)</button>
+</header>
+
+<main class="page">
+    <div class="colonne-form ecran-seul">
+        <section class="carte">
+            <h2>Procédure et scellé</h2>
+            <div class="champ">
+                <span class="libelle">N° de procédure</span>
+                <div class="ligne">
+                    <input type="text" id="f-unite" aria-label="N° d'unité" placeholder="n° unité" autocomplete="off">
+                    <input type="text" id="f-numero" aria-label="Numéro de procédure" placeholder="numéro" autocomplete="off">
+                    <span class="sep">/</span>
+                    <select id="f-annee" aria-label="Année"></select>
+                </div>
+            </div>
+            <div class="champ">
+                <label for="f-scelle">N° de scellé</label>
+                <input type="text" id="f-scelle" placeholder="ex. 1, 01/DVD…" autocomplete="off">
+            </div>
+            <div class="champ"><label for="f-infraction">Infraction</label><textarea id="f-infraction" rows="1"></textarea></div>
+            <div class="champ"><label for="f-objet">Objet</label><textarea id="f-objet" rows="1"></textarea></div>
+            <div class="champ"><label for="f-personne">Personne concernée</label><textarea id="f-personne" rows="1"></textarea></div>
+            <div class="champ"><label for="f-lieu">Lieu de découverte</label><textarea id="f-lieu" rows="1">Saisie suite enregistrement</textarea></div>
+            <div class="aide">Entrée = champ suivant · Maj + Entrée = retour à la ligne</div>
+        </section>
+
+        <section class="carte">
+            <h2>Enquêteur</h2>
+            <div class="champ">
+                <label for="f-service">Service</label>
+                <input type="text" id="f-service" placeholder="votre unité" autocomplete="off">
+            </div>
+            <div class="champ">
+                <span class="libelle">Qualité et grade</span>
+                <div class="ligne">
+                    <select id="f-qualite" aria-label="Qualité"><option value="OPJ">OPJ</option><option value="APJ">APJ</option></select>
+                    <select id="f-grade" aria-label="Grade"></select>
+                </div>
+                <div id="bloc-grade-autre" class="champ cache" style="margin:6px 0 0">
+                    <input type="text" id="f-grade-autre" placeholder="Grade à écrire" aria-label="Autre grade" autocomplete="off">
+                </div>
+            </div>
+            <div class="champ">
+                <label for="f-nom">Nom</label>
+                <input type="text" id="f-nom" autocomplete="off">
+            </div>
+            <div class="memo">
+                <span>N° d'unité, service, qualité, grade et nom sont gardés sur cet ordinateur seulement, rien n'est envoyé.</span>
+                <button type="button" class="btn btn-effacer btn-petit" id="btn-effacer-profil">Effacer mes informations</button>
+            </div>
+        </section>
+
+        <section class="carte">
+            <h2>Signatures</h2>
+            <label class="case"><input type="checkbox" id="f-presence"> Personne présente</label>
+            <div class="champ cache" id="bloc-presence">
+                <label for="f-presence-nom">Nom, prénom de la personne présente</label>
+                <input type="text" id="f-presence-nom" placeholder="laisser vide pour l'écrire à la main" autocomplete="off">
+            </div>
+            <div class="champ">
+                <span class="libelle">Signature et tampon scannés (facultatif)</span>
+                <div class="depot" id="sig-depot" tabindex="0" role="button">Cliquez ou glissez ici une image de votre signature / tampon</div>
+                <div id="sig-presente" class="cache">
+                    <div class="sig-reglage" style="margin:6px 0">
+                        <img class="sig-miniature" id="sig-miniature" alt="Signature ajoutée">
+                        <button type="button" class="btn btn-second btn-petit" id="btn-sig-retirer">Retirer</button>
+                    </div>
+                    <div class="sig-reglage">
+                        <label for="f-sig-mm">Largeur à l'impression :</label>
+                        <input type="number" id="f-sig-mm" min="10" max="100" step="1" value="40"> <span>mm</span>
+                    </div>
+                </div>
+                <div class="aide">Sans image, la place reste libre pour signer et tamponner à la main. L'image n'est jamais gardée.</div>
+                <input type="file" id="sig-fichier" accept="image/*" class="cache">
+            </div>
+        </section>
+    </div>
+
+    <section class="carte apercu">
+        <h2 class="ecran-seul">Aperçu de l'impression</h2>
+        <div class="etat ok ecran-seul" id="etat" role="status">✓ Tout tient dans les étiquettes.</div>
+        <div class="cadre-feuille" id="cadre-feuille">
+            <div class="feuille-ecran" id="feuille-ecran">
+                <div class="feuille" id="feuille"></div>
+            </div>
+        </div>
+    </section>
+</main>
+
+<script>
+(function () {
+    'use strict';
+
+    var GRADES = ['Élève Gendarme', 'Gendarme', 'Maréchal des logis-chef', 'Adjudant', 'Adjudant-chef', 'Major', 'Lieutenant', 'Capitaine'];
+    var AUTRE = '__autre__';
+    var CLE_PROFIL = 'ficheDvd.profil';     // seule donnée gardée : { unite, service, qualite, nom, grade }
+    var LIEU_BASE = 'Saisie suite enregistrement';
+    var TAILLES = [10.5, 10, 9.5, 9, 8.5, 8];
+    var signature = null;                   // image en mémoire seulement
+
+    function $(id) { return document.getElementById(id); }
+    function el(tag, cls, txt) {
+        var e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (txt != null) e.textContent = txt;
+        return e;
+    }
+
+    /* ---------- Profil (n° d'unité, nom, grade) ---------- */
+    function lireProfil() {
+        try { return JSON.parse(localStorage.getItem(CLE_PROFIL)) || {}; } catch (e) { return {}; }
+    }
+    function gradeChoisi() {
+        return $('f-grade').value === AUTRE ? $('f-grade-autre').value.trim() : $('f-grade').value;
+    }
+    function ecrireProfil() {
+        var p = { unite: $('f-unite').value.trim(), service: $('f-service').value.trim(), qualite: $('f-qualite').value,
+                  nom: $('f-nom').value.trim(), grade: gradeChoisi() };
+        try {
+            if (!p.unite && !p.service && !p.nom && !p.grade && p.qualite === 'OPJ') localStorage.removeItem(CLE_PROFIL);
+            else localStorage.setItem(CLE_PROFIL, JSON.stringify(p));
+        } catch (e) { /* stockage indisponible : rien n'est gardé */ }
+    }
+    function poserGrade(g) {
+        if (!g) { $('f-grade').value = GRADES[1]; $('f-grade-autre').value = ''; }
+        else if (GRADES.indexOf(g) >= 0) { $('f-grade').value = g; $('f-grade-autre').value = ''; }
+        else { $('f-grade').value = AUTRE; $('f-grade-autre').value = g; }
+        $('bloc-grade-autre').classList.toggle('cache', $('f-grade').value !== AUTRE);
+    }
+
+    /* ---------- Listes ---------- */
+    GRADES.forEach(function (g) { var o = el('option', null, g); o.value = g; $('f-grade').appendChild(o); });
+    var oa = el('option', null, 'Autre…'); oa.value = AUTRE; $('f-grade').appendChild(oa);
+    var an = new Date().getFullYear();
+    for (var a = an + 1; a >= an - 6; a--) { var o = el('option', null, String(a)); o.value = String(a); $('f-annee').appendChild(o); }
+    $('f-annee').value = String(an);
+
+    /* ---------- Les deux étiquettes ---------- */
+    function construire(titre, libScelle) {
+        var etiq = el('div', 'etiq');
+        etiq.appendChild(el('div', 'etiq-titre', titre));
+        [
+            ['N° de procédure :', 'procedure'],
+            [libScelle, 'scelle'],
+            ['Infraction :', 'infraction'],
+            ['Objet :', 'objet'],
+            ['Pers. concernée :', 'personne'],
+            ['Lieu de découverte :', 'lieu'],
+            ['Service :', 'service', 'gras service'],
+            ['', 'enqueteur']
+        ].forEach(function (l) {
+            var ligne = el('div', 'etiq-ligne' + (l[2] ? ' ' + l[2] : ''));
+            if (l[0]) ligne.appendChild(el('span', 'lib', l[0]));
+            var v = el('span', 'val'); v.setAttribute('data-f', l[1]);
+            ligne.appendChild(v);
+            etiq.appendChild(ligne);
+        });
+        var sig = el('div', 'etiq-sig');
+        sig.appendChild(el('div', 'etiq-sig-titre', 'Signatures :'));
+        var cols = el('div', 'etiq-sig-cols');
+        var c1 = el('div', 'etiq-sig-col');
+        var zone = el('div', 'etiq-sig-zone');
+        c1.appendChild(zone);
+        cols.appendChild(c1);
+        var c2 = el('div', 'etiq-sig-col presence cache');
+        c2.appendChild(el('div', 'etiq-sig-titre', 'Personne présente :'));
+        var np = el('div', 'nom-presence'); np.setAttribute('data-f', 'presenceNom');
+        c2.appendChild(np);
+        c2.appendChild(el('div', 'etiq-sig-zone'));
+        cols.appendChild(c2);
+        sig.appendChild(cols);
+        etiq.appendChild(sig);
+        return etiq;
+    }
+    var feuille = $('feuille');
+    feuille.appendChild(construire('Scellé de justice', 'N° de scellé :'));
+    feuille.appendChild(construire('Copie de travail', 'Copie du scellé n° :'));
+
+    /* ---------- Rendu ---------- */
+    function donnees() {
+        var unite = $('f-unite').value.trim().replace(/\/+$/, ''), num = $('f-numero').value.trim();
+        var proc = (unite || num) ? [unite, num].filter(Boolean).join('/') + '/' + $('f-annee').value : '';
+        var grade = gradeChoisi(), nom = $('f-nom').value.trim();
+        return {
+            procedure: proc,
+            scelle: $('f-scelle').value.trim(),
+            infraction: $('f-infraction').value.trim(),
+            objet: $('f-objet').value.trim(),
+            personne: $('f-personne').value.trim(),
+            lieu: $('f-lieu').value.trim(),
+            service: $('f-service').value.trim(),
+            enqueteur: "L'" + $('f-qualite').value + ' : ' + [grade, nom].filter(Boolean).join(' '),
+            presence: $('f-presence').checked,
+            presenceNom: $('f-presence-nom').value.trim()
+        };
+    }
+    function deborde() {
+        var plein = false;
+        feuille.querySelectorAll('.etiq').forEach(function (e) {
+            var zone = e.querySelector('.etiq-sig-cols');
+            var trop = e.scrollHeight > e.clientHeight + 1 || (zone && zone.clientHeight < 25 * 96 / 25.4);
+            e.classList.toggle('trop-plein', trop);
+            if (trop) plein = true;
+        });
+        return plein;
+    }
+    function rendre() {
+        var d = donnees();
+        feuille.querySelectorAll('[data-f]').forEach(function (n) {
+            var v = d[n.getAttribute('data-f')] || '';
+            n.textContent = v;
+            if (n.classList.contains('nom-presence')) n.classList.toggle('vide', !v);
+        });
+        feuille.querySelectorAll('.etiq-sig-col.presence').forEach(function (c) { c.classList.toggle('cache', !d.presence); });
+        $('bloc-presence').classList.toggle('cache', !d.presence);
+
+        var i = 0, plein = true;
+        for (i = 0; i < TAILLES.length; i++) {
+            feuille.style.setProperty('--fs', TAILLES[i] + 'pt');
+            if (!deborde()) { plein = false; break; }
+        }
+        var etat = $('etat');
+        if (plein) {
+            etat.className = 'etat plein ecran-seul';
+            etat.textContent = '⚠ Étiquette pleine : raccourcissez un texte (cadre rouge).';
+        } else if (i > 0) {
+            etat.className = 'etat reduit ecran-seul';
+            etat.textContent = 'Texte réduit à ' + TAILLES[i] + ' pt pour tout faire tenir.';
+        } else {
+            etat.className = 'etat ok ecran-seul';
+            etat.textContent = '✓ Tout tient dans les étiquettes.';
+        }
+        feuille.setAttribute('data-plein', plein ? '1' : '');
+        var b = $('btn-imprimer');
+        b.classList.remove('attention');
+        b.textContent = '🖨 Imprimer (A4 paysage, 100 %)';
+        ajusterApercu();
+    }
+    function ajusterApercu() {
+        var cadre = $('cadre-feuille');
+        var s = Math.min(1, cadre.clientWidth / feuille.offsetWidth);
+        $('feuille-ecran').style.transform = 'scale(' + s + ')';
+        cadre.style.height = (feuille.offsetHeight * s) + 'px';
+    }
+    window.addEventListener('resize', ajusterApercu);
+
+    /* ---------- Saisie ---------- */
+    var ordre = ['f-unite', 'f-numero', 'f-scelle', 'f-infraction', 'f-objet', 'f-personne', 'f-lieu', 'f-service', 'f-nom'];
+    document.querySelectorAll('input, textarea, select').forEach(function (c) {
+        if (c.type === 'file') return;
+        c.addEventListener('input', rendre);
+        c.addEventListener('change', rendre);
+    });
+    ordre.forEach(function (id, k) {
+        $(id).addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter' && !ev.shiftKey) {
+                ev.preventDefault();
+                var suiv = ordre[k + 1] ? $(ordre[k + 1]) : $('btn-imprimer');
+                suiv.focus();
+            }
+        });
+    });
+    ['f-unite', 'f-service', 'f-nom', 'f-grade-autre'].forEach(function (id) { $(id).addEventListener('input', ecrireProfil); });
+    $('f-qualite').addEventListener('change', ecrireProfil);
+    $('f-grade').addEventListener('change', function () {
+        $('bloc-grade-autre').classList.toggle('cache', this.value !== AUTRE);
+        if (this.value === AUTRE) $('f-grade-autre').focus();
+        ecrireProfil();
+    });
+    // Lieu par défaut suivi du service, tant qu'il n'a pas été changé à la main
+    var lieuAuto = true;
+    function lieuParDefaut() { var sv = $('f-service').value.trim(); return sv ? LIEU_BASE + ' / ' + sv : LIEU_BASE; }
+    $('f-lieu').addEventListener('input', function () { lieuAuto = false; });
+    $('f-service').addEventListener('input', function () {
+        if (lieuAuto) $('f-lieu').value = lieuParDefaut();
+        rendre();
+    });
+
+    $('btn-effacer-profil').addEventListener('click', function () {
+        try { localStorage.removeItem(CLE_PROFIL); } catch (e) { /* rien */ }
+        $('f-unite').value = ''; $('f-service').value = ''; $('f-qualite').value = 'OPJ'; $('f-nom').value = ''; poserGrade('');
+        if (lieuAuto) $('f-lieu').value = LIEU_BASE;
+        rendre();
+        this.textContent = '✓ Effacé';
+        var b = this; setTimeout(function () { b.textContent = 'Effacer mes informations'; }, 2000);
+    });
+
+    $('btn-vider').addEventListener('click', function () {
+        ['f-numero', 'f-scelle', 'f-infraction', 'f-objet', 'f-personne', 'f-presence-nom'].forEach(function (id) { $(id).value = ''; });
+        $('f-lieu').value = lieuParDefaut(); lieuAuto = true;
+        $('f-presence').checked = false;
+        retirerSignature();
+        rendre();
+        $('f-numero').focus();
+    });
+
+    $('btn-suivant').addEventListener('click', function () {
+        var s = $('f-scelle').value.trim();
+        var m = /^(.*?)(\d+)(\D*)$/.exec(s);
+        if (m) {
+            var n = String(parseInt(m[2], 10) + 1);
+            while (n.length < m[2].length) n = '0' + n;
+            $('f-scelle').value = m[1] + n + m[3];
+        }
+        $('f-objet').value = '';
+        rendre();
+        $('f-objet').focus();
+    });
+
+    $('btn-imprimer').addEventListener('click', function () {
+        var b = this;
+        if (feuille.getAttribute('data-plein') && !b.classList.contains('attention')) {
+            b.classList.add('attention');
+            b.textContent = '⚠ Étiquette pleine : imprimer quand même';
+            return;
+        }
+        window.print();
+    });
+
+    /* ---------- Signature scannée (en mémoire, jamais gardée) ---------- */
+    function poserSignature() {
+        feuille.querySelectorAll('.etiq-sig-col:not(.presence) .etiq-sig-zone').forEach(function (z) {
+            z.innerHTML = '';
+            if (!signature) return;
+            var img = el('img');
+            img.src = signature; img.alt = '';
+            img.style.width = (parseFloat($('f-sig-mm').value) || 40) + 'mm';
+            z.appendChild(img);
+        });
+    }
+    function retirerSignature() {
+        signature = null;
+        $('sig-presente').classList.add('cache');
+        $('sig-fichier').value = '';
+        poserSignature();
+    }
+    function lireImage(fichier) {
+        if (!fichier || !/^image\//.test(fichier.type)) return;
+        var lecteur = new FileReader();
+        lecteur.onload = function () {
+            signature = lecteur.result;
+            $('sig-miniature').src = signature;
+            $('sig-presente').classList.remove('cache');
+            poserSignature();
+            rendre();
+        };
+        lecteur.readAsDataURL(fichier);
+    }
+    var depot = $('sig-depot');
+    depot.addEventListener('click', function () { $('sig-fichier').click(); });
+    depot.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); $('sig-fichier').click(); } });
+    depot.addEventListener('dragover', function (ev) { ev.preventDefault(); depot.classList.add('survol'); });
+    depot.addEventListener('dragleave', function () { depot.classList.remove('survol'); });
+    depot.addEventListener('drop', function (ev) {
+        ev.preventDefault(); depot.classList.remove('survol');
+        if (ev.dataTransfer.files.length) lireImage(ev.dataTransfer.files[0]);
+    });
+    $('sig-fichier').addEventListener('change', function () { lireImage(this.files[0]); });
+    $('btn-sig-retirer').addEventListener('click', function () { retirerSignature(); rendre(); });
+    $('f-sig-mm').addEventListener('input', function () { poserSignature(); rendre(); });
+
+    /* ---------- Démarrage ---------- */
+    // Le navigateur peut remettre d'anciennes saisies au rechargement : on repart à vide.
+    ['f-numero', 'f-scelle', 'f-infraction', 'f-objet', 'f-personne', 'f-presence-nom'].forEach(function (id) { $(id).value = ''; });
+    $('f-presence').checked = false;
+    var p = lireProfil();
+    $('f-unite').value = p.unite || '';
+    $('f-service').value = p.service || '';
+    $('f-qualite').value = p.qualite === 'APJ' ? 'APJ' : 'OPJ';
+    $('f-lieu').value = lieuParDefaut();
+    $('f-nom').value = p.nom || '';
+    poserGrade(p.grade || '');
+    rendre();
+    $(p.unite ? 'f-numero' : 'f-unite').focus();
+})();
+</script>
+</body>
+</html>
